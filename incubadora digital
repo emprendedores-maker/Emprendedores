@@ -1,0 +1,365 @@
+import React, { useState } from 'react';
+import { 
+  TrendingUp, 
+  AlertTriangle, 
+  CheckCircle2, 
+  DollarSign, 
+  Briefcase, 
+  FileText, 
+  Activity, 
+  Award, 
+  PieChart, 
+  Loader2, 
+  Building2, 
+  Users,
+  CalendarClock
+} from 'lucide-react';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
+
+/**
+ * Aplicación: Evaluador de Viabilidad de Proyectos - Celaya (Incubadora Digital)
+ * Esta herramienta utiliza la API de Gemini para analizar la viabilidad de una idea de negocio.
+ * Incluye proyecciones a 5 años y trámites municipales específicos de Celaya, Gto.
+ */
+export default function BusinessEvaluator() {
+  const [formData, setFormData] = useState({
+    nombre: '',
+    giro: '',
+    inversion: '',
+    ubicacion: 'Celaya, Centro',
+    tiempo_retorno: '1' // Plazo en años
+  });
+  
+  const [loading, setLoading] = useState(false);
+  const [report, setReport] = useState(null);
+  const [error, setError] = useState(null);
+
+  // La clave de API se inyecta automáticamente en el entorno
+  const apiKey = ""; 
+  const model = "gemini-2.5-flash-preview-09-2025";
+
+  const handleInputChange = (e) => {
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+  };
+
+  /**
+   * Ejecuta la consulta a Gemini para generar el reporte de incubación
+   */
+  const generarEvaluacion = async () => {
+    if (!formData.giro || !formData.inversion) {
+      alert("Por favor, completa los campos de Giro e Inversión.");
+      return;
+    }
+    
+    setLoading(true);
+    setReport(null);
+    setError(null);
+
+    const prompt = `Actúa como Consultor Senior de la Dirección de Desarrollo Económico en Celaya, Guanajuato.
+    Evalúa la viabilidad del siguiente proyecto:
+    - Giro del negocio: ${formData.giro}
+    - Ubicación sugerida: ${formData.ubicacion}
+    - Inversión inicial declarada: $${formData.inversion} MXN
+    - Horizonte de planeación esperado: ${formData.tiempo_retorno} años
+
+    Genera un reporte estrictamente en formato JSON con la siguiente estructura:
+    {
+      "viabilidad_score": 85,
+      "nivel_riesgo": "Bajo/Medio/Alto",
+      "analisis_mercado": "Descripción de la demanda en Celaya y validación de la ubicación.",
+      "foda": {
+        "fortalezas": ["lista de 3"],
+        "debilidades": ["lista de 2"],
+        "oportunidades": ["lista de 2"],
+        "amenazas": ["lista de 2"]
+      },
+      "financiero": {
+        "retorno_inversion_meses": 12,
+        "ventas_mensuales_estimadas": 35000,
+        "crecimiento_anual_esperado": "15%"
+      },
+      "tramites_celaya": ["Uso de Suelo", "Licencia de Funcionamiento", "Dictamen de Protección Civil"],
+      "recomendacion_final": "Consejo técnico para el emprendedor."
+    }`;
+
+    try {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { 
+              responseMimeType: "application/json",
+              temperature: 0.7
+            }
+          })
+        }
+      );
+
+      const data = await response.json();
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      
+      if (text) {
+        setReport(JSON.parse(text));
+      } else {
+        throw new Error("No se recibió una respuesta válida de la IA.");
+      }
+    } catch (err) {
+      setError("No se pudo conectar con el motor de inteligencia. Por favor, intenta de nuevo.");
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  /**
+   * Calcula los datos de la gráfica según el ROI y el plazo seleccionado
+   */
+  const getChartData = () => {
+    if (!report) return [];
+    const baseVentas = report.financiero.ventas_mensuales_estimadas;
+    const years = parseInt(formData.tiempo_retorno);
+    const data = [];
+
+    // Si es visión a 1 año, mostrar meses clave
+    if (years === 1) {
+      data.push({ name: 'Mes 1', ventas: baseVentas * 0.4 });
+      data.push({ name: 'Mes 4', ventas: baseVentas * 0.7 });
+      data.push({ name: 'Mes 8', ventas: baseVentas * 0.9 });
+      data.push({ name: 'Mes 12', ventas: baseVentas });
+    } else {
+      // Proyección anual con crecimiento proyectado
+      for (let i = 1; i <= years; i++) {
+        data.push({ 
+          name: `Año ${i}`, 
+          ventas: baseVentas * (1 + (0.12 * (i - 1))) 
+        });
+      }
+    }
+    return data;
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 pb-12">
+      {/* Encabezado Institucional */}
+      <header className="bg-slate-900 text-white p-6 shadow-xl border-b-4 border-yellow-500">
+        <div className="max-w-6xl mx-auto flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <div className="bg-yellow-500 p-3 rounded-2xl shadow-lg">
+              <Briefcase size={32} className="text-slate-900" />
+            </div>
+            <div>
+              <h1 className="text-2xl font-black uppercase tracking-tight leading-none italic">Incubadora de Proyectos</h1>
+              <p className="text-blue-300 text-[10px] font-black uppercase tracking-widest mt-1">Desarrollo Económico Celaya</p>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-6xl mx-auto p-6 grid grid-cols-1 lg:grid-cols-12 gap-8 mt-6">
+        
+        {/* Columna Izquierda: Entrada de Datos */}
+        <div className="lg:col-span-4 space-y-6">
+          <div className="bg-white p-8 rounded-[2.5rem] shadow-sm border border-slate-200">
+            <div className="flex items-center gap-3 mb-8 text-blue-900">
+              <FileText className="text-blue-600" />
+              <h2 className="font-black uppercase text-xs tracking-widest">Ficha Técnica</h2>
+            </div>
+
+            <div className="space-y-6">
+              <div>
+                <label className="text-[10px] font-black text-slate-400 uppercase mb-2 block">¿Qué negocio quieres poner?</label>
+                <input 
+                  name="giro"
+                  value={formData.giro}
+                  onChange={handleInputChange}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl text-sm font-bold focus:border-blue-500 outline-none transition-all"
+                  placeholder="Ej. Comercializadora de Granos"
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] font-black text-slate-400 uppercase mb-2 block">Ubicación Prevista</label>
+                <input 
+                  name="ubicacion"
+                  value={formData.ubicacion}
+                  onChange={handleInputChange}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl text-sm font-bold focus:border-blue-500 outline-none transition-all"
+                  placeholder="Colonia o Comunidad"
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] font-black text-slate-400 uppercase mb-2 block">Inversión Inicial ($MXN)</label>
+                <div className="relative">
+                  <DollarSign className="absolute left-4 top-4 text-slate-400" size={18} />
+                  <input 
+                    name="inversion"
+                    type="number"
+                    value={formData.inversion}
+                    onChange={handleInputChange}
+                    className="w-full pl-11 p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl text-sm font-bold focus:border-blue-500 outline-none transition-all"
+                    placeholder="0.00"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-black text-slate-400 uppercase mb-2 block flex items-center gap-2">
+                  <CalendarClock size={14} className="text-blue-500" /> Horizonte de Retorno
+                </label>
+                <select
+                  name="tiempo_retorno"
+                  value={formData.tiempo_retorno}
+                  onChange={handleInputChange}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl text-sm font-bold cursor-pointer focus:border-blue-500 outline-none"
+                >
+                  <option value="1">1 Año (Visión inmediata)</option>
+                  <option value="2">2 Años (Crecimiento)</option>
+                  <option value="3">3 Años (Consolidación)</option>
+                  <option value="4">4 Años (Visión de expansión)</option>
+                  <option value="5">5 Años (Madurez total)</option>
+                </select>
+              </div>
+
+              <button 
+                onClick={generarEvaluacion}
+                disabled={loading}
+                className="w-full bg-blue-700 hover:bg-blue-800 text-white font-black py-5 rounded-2xl shadow-xl transition-all active:scale-95 disabled:opacity-50 flex justify-center items-center gap-3 uppercase text-xs tracking-widest"
+              >
+                {loading ? <Loader2 className="animate-spin" /> : <Activity size={18} />}
+                {loading ? "Analizando..." : "Iniciar Incubación IA"}
+              </button>
+            </div>
+          </div>
+          
+          {error && (
+            <div className="p-4 bg-red-50 border border-red-100 rounded-2xl flex items-center gap-3 text-red-700">
+                <AlertTriangle size={20} />
+                <p className="text-xs font-bold">{error}</p>
+            </div>
+          )}
+        </div>
+
+        {/* Columna Derecha: Resultados y Reportes */}
+        <div className="lg:col-span-8">
+          {report ? (
+            <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
+              
+              {/* Tarjetas de Indicadores */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 text-center">
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Viabilidad</p>
+                  <div className={`text-4xl font-black ${report.viabilidad_score > 70 ? 'text-green-500' : 'text-yellow-600'}`}>
+                    {report.viabilidad_score}%
+                  </div>
+                </div>
+                
+                <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 text-center">
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Punto de Equilibrio</p>
+                  <div className="text-2xl font-black text-slate-800">{report.financiero.retorno_inversion_meses} Meses</div>
+                </div>
+
+                <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 text-center">
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Nivel de Riesgo</p>
+                  <div className="text-2xl font-black text-slate-800">{report.nivel_riesgo}</div>
+                </div>
+              </div>
+
+              {/* Gráfica de Crecimiento */}
+              <div className="bg-white p-8 rounded-[2.5rem] shadow-sm border border-slate-200">
+                <div className="flex items-center justify-between mb-8">
+                  <h3 className="font-black text-slate-800 uppercase text-xs tracking-widest flex items-center gap-2">
+                    <TrendingUp className="text-blue-600" /> Proyección Estimada de Ventas
+                  </h3>
+                  <span className="text-[10px] font-bold text-slate-400">Escenario: {formData.tiempo_retorno} Años</span>
+                </div>
+                
+                <div className="h-64 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={getChartData()}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                      <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 10}} />
+                      <YAxis hide={true} />
+                      <Tooltip 
+                        contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)' }}
+                        formatter={(val) => [`$${val.toLocaleString()} MXN`, 'Ventas']}
+                      />
+                      <Bar dataKey="ventas" radius={[8, 8, 0, 0]}>
+                        {getChartData().map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={index === getChartData().length - 1 ? '#1e40af' : '#60a5fa'} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+                <div className="mt-6 p-5 bg-blue-50 rounded-2xl border border-blue-100">
+                    <p className="text-xs text-blue-900 leading-relaxed italic font-medium">"{report.analisis_mercado}"</p>
+                </div>
+              </div>
+
+              {/* Matriz FODA */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="bg-white p-6 rounded-3xl border border-slate-200">
+                  <div className="flex items-center gap-2 text-green-600 mb-4">
+                    <CheckCircle2 size={16} /><h4 className="font-black text-[10px] uppercase">Fortalezas</h4>
+                  </div>
+                  <ul className="space-y-2">
+                    {report.foda.fortalezas.map((f, i) => (
+                      <li key={i} className="text-[11px] text-slate-600 font-medium">• {f}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="bg-white p-6 rounded-3xl border border-slate-200">
+                  <div className="flex items-center gap-2 text-red-500 mb-4">
+                    <AlertTriangle size={16} /><h4 className="font-black text-[10px] uppercase">Amenazas</h4>
+                  </div>
+                  <ul className="space-y-2">
+                    {report.foda.amenazas.map((a, i) => (
+                      <li key={i} className="text-[11px] text-slate-600 font-medium">• {a}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              {/* Trámites y Recomendación */}
+              <div className="bg-slate-900 text-white p-8 rounded-[2.5rem] shadow-2xl">
+                <div className="flex flex-col md:flex-row gap-8">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 mb-4 text-yellow-400 uppercase text-[10px] font-black tracking-widest">
+                        <Building2 size={14} /> Trámites Municipales (Celaya)
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {report.tramites_celaya.map((t, i) => (
+                        <span key={i} className="bg-white/10 text-white px-3 py-1.5 rounded-full text-[9px] font-bold border border-white/10">
+                          {t}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 mb-4 text-blue-300 uppercase text-[10px] font-black tracking-widest">
+                        <Award size={14} /> Recomendación Estratégica
+                    </div>
+                    <p className="text-xs text-blue-100 leading-relaxed font-medium italic">
+                      "{report.recomendacion_final}"
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          ) : (
+            <div className="h-full min-h-[400px] flex flex-col items-center justify-center text-slate-400 p-12 border-2 border-dashed border-slate-200 rounded-[3rem] bg-white/50">
+              <Users size={64} className="mb-6 text-slate-200" />
+              <p className="font-black text-xl text-slate-300 uppercase tracking-tighter">Panel de Consultoría IA</p>
+              <p className="text-sm mt-2 text-center max-w-sm">Ingresa los datos del emprendedor para generar el diagnóstico de viabilidad y formalización.</p>
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}
